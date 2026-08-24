@@ -16,6 +16,9 @@
 #=============================================================================
 set -euo pipefail
 
+# 避免 apt 安装时弹出交互式配置界面 (tzdata 等)
+export DEBIAN_FRONTEND=noninteractive
+
 #---------------------------- 固定配置 (改这里即可) ----------------------------
 DEPLOY_DIR="/root/lightrag"
 PORT_NUM=9621
@@ -80,7 +83,7 @@ install_docker() {
   fi
   log "安装基础依赖 (ca-certificates/curl)..."
   $SUDO apt-get update -qq
-  $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates curl gnupg >/dev/null
+  $SUDO apt-get install -y -qq ca-certificates curl gnupg >/dev/null
 
   log "使用阿里云软件源安装 Docker..."
   $SUDO install -m 0755 -d /etc/apt/keyrings
@@ -90,7 +93,7 @@ install_docker() {
 https://mirrors.aliyun.com/docker-ce/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
     | $SUDO tee /etc/apt/sources.list.d/docker.list >/dev/null
   $SUDO apt-get update -qq
-  $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+  $SUDO apt-get install -y -qq \
     docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
   $SUDO systemctl enable --now docker >/dev/null 2>&1 || true
   log "Docker 安装完成: $($SUDO docker --version)"
