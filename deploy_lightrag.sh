@@ -37,6 +37,12 @@ log()  { echo -e "${C_GREEN}[部署]${C_OFF} $*"; }
 warn() { echo -e "${C_YELLOW}[警告]${C_OFF} $*"; }
 die()  { echo -e "${C_RED}[失败]${C_OFF} $*" >&2; exit 1; }
 
+#---------------------------- 日志 (终端 + 文件双写) ----------------------------
+mkdir -p "$DEPLOY_DIR/logs"
+LOG_FILE="$DEPLOY_DIR/logs/deploy_$(date +%Y%m%d_%H%M%S).log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+log "本脚本所有输出将记录到: $LOG_FILE"
+
 #---------------------------- 参数解析 (仅保留卸载/帮助) ----------------------------
 UNINSTALL=0
 while [[ $# -gt 0 ]]; do
