@@ -17,7 +17,7 @@
 #
 # 说明:
 #   - 仅支持 OpenAI 兼容接口 (DeepSeek / SiliconFlow / Moonshot / Qwen 等)
-#   - Embedding 维度按模型名自动推断, 推断不出时默认 1536 并提示可改
+  #   - Embedding 维度默认 1024; 若报维度不匹配, 请用 --embed-dim 指定模型真实维度
 #   - 不处理 Reranker (保持部署时的 RERANK_BINDING 不变)
 #=============================================================================
 set -euo pipefail
@@ -86,23 +86,9 @@ ask() { # ask <变量名> <提示语> [默认值]
   printf -v "$__var" '%s' "${ans:-$__def}"
 }
 
-# 按模型名推断 embedding 维度 (匹配顺序: 精确 -> 包含关键字)
-infer_embed_dim() {
-  local m="$1"
-  case "$m" in
-    text-embedding-3-large)            echo 3072 ;;
-    text-embedding-3-small)            echo 1536 ;;
-    text-embedding-ada-002)            echo 1536 ;;
-    BAAI/bge-m3|"bge-m3")              echo 1024 ;;
-    bge-large*)                        echo 1024 ;;
-    m3e*|moka-ai*)                     echo 768  ;;
-    jina-embeddings-v2*)               echo 768  ;;
-    nomic-embed-text*)                 echo 768  ;;
-    *"bge-m3"*)                        echo 1024 ;;
-    *"text-embedding-v3"*|*"text-embedding-v2"*) echo 1536 ;;
-    *)                                 echo ""    ;;
-  esac
-}
+# Embedding 维度默认 1024, 不自动推断 (不同模型维度差异大, 推断易错)
+# 若服务报 dimension mismatch, 用 --embed-dim 指定模型真实维度后重跑本脚本
+
 
 #---------------------------- 收集配置 ----------------------------
 collect_config() {
@@ -120,15 +106,10 @@ collect_config() {
   EMBED_HOST="${EMBED_HOST:-$LLM_HOST}"
   EMBED_KEY="${EMBED_KEY:-$LLM_KEY}"
 
-  # 维度未显式给定时按模型名推断
+  # 维度未显式给定时默认 1024, 并给出警告
   if [ -z "$EMBED_DIM" ]; then
-    EMBED_DIM="$(infer_embed_dim "$EMBED_MODEL")"
-    if [ -z "$EMBED_DIM" ]; then
-      EMBED_DIM=1536
-      warn "无法根据模型名 '$EMBED_MODEL' 推断维度, 已默认 1536, 若报错请在配置时手动输入正确维度"
-    else
-      log "根据模型名推断 Embedding 维度 = $EMBED_DIM"
-    fi
+    EMBED_DIM=1024
+    warn "Embedding 维度默认按 1024 处理。若服务报 dimension mismatch / 向量维度不匹配错误, 请重新运行并加 --embed-dim <模型真实维度> (例: text-embedding-3-large=3072, text-embedding-3-small=1536, bge-m3=1024) 后重启。"
   fi
 
   [ -n "$LLM_HOST" ]   || die "LLM 接口地址不能为空"

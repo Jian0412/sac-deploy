@@ -33,7 +33,7 @@ LLM_MODEL="gpt-4o-mini"
 EMBED_HOST="https://api.openai.com/v1"
 EMBED_KEY="sk-please-replace-me"
 EMBED_MODEL="text-embedding-3-large"
-EMBED_DIM="3072"
+EMBED_DIM="1024"
 
 C_GREEN='\033[0;32m'; C_YELLOW='\033[0;33m'; C_RED='\033[0;31m'; C_OFF='\033[0m'
 log()  { echo -e "${C_GREEN}[部署]${C_OFF} $*"; }
