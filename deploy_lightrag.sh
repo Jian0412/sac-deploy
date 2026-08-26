@@ -26,7 +26,7 @@ MIRROR="cn"                         # 固定走阿里云源 (Docker 软件源 + 
 IMAGE_REPO="ghcr.io/hkuds/lightrag"
 IMAGE_TAG="latest"
 
-# 模型相关先填占位符, 服务可启动; 真实模型由 configure_model.sh 写入
+# 模型相关默认填占位符(服务可启动); 也可用下方参数在部署时直接指定真实模型, 免去后续重启
 LLM_HOST="https://api.openai.com/v1"
 LLM_KEY="sk-please-replace-me"
 LLM_MODEL="gpt-4o-mini"
@@ -51,8 +51,15 @@ UNINSTALL=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --uninstall) UNINSTALL=1; shift ;;
+    --llm-host)     LLM_HOST="$2"; shift 2 ;;
+    --llm-key)      LLM_KEY="$2"; shift 2 ;;
+    --llm-model)    LLM_MODEL="$2"; shift 2 ;;
+    --embed-host)   EMBED_HOST="$2"; shift 2 ;;
+    --embed-key)    EMBED_KEY="$2"; shift 2 ;;
+    --embed-model)  EMBED_MODEL="$2"; shift 2 ;;
+    --embed-dim)    EMBED_DIM="$2"; shift 2 ;;
     -h|--help)   sed -n '2,18p' "$0"; exit 0 ;;
-    *) die "未知参数: $1 (本脚本为固定配置, 仅支持 --uninstall / -h)" ;;
+    *) die "未知参数: $1 (可用: --uninstall / --llm-host / --llm-key / --llm-model / --embed-host / --embed-key / --embed-model / --embed-dim / -h)" ;;
   esac
 done
 
@@ -128,7 +135,7 @@ LRAG_KEY="$(gen_key)"
 mkdir -p "$DEPLOY_DIR/data/rag_storage" "$DEPLOY_DIR/data/inputs" "$DEPLOY_DIR/data/prompts"
 
 cat > "$DEPLOY_DIR/.env" <<EOF
-#======== 由 deploy_lightrag.sh 自动生成 (模型为占位符, 请用 configure_model.sh 修改) ========
+#======== 由 deploy_lightrag.sh 自动生成 (模型配置; 如需更换可运行 configure_model.sh) ========
 HOST=0.0.0.0
 PORT=$PORT_NUM
 WEBUI_TITLE='LightRAG'
@@ -219,10 +226,15 @@ done
 [ "$ok" = "1" ] || { $SUDO docker logs --tail 30 lightrag 2>&1 | sed 's/^/    /'; die "服务未在预期时间就绪, 请根据上方日志排查"; }
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+if [ "$LLM_KEY" = "sk-please-replace-me" ] || [ -z "$LLM_KEY" ]; then
+  MODEL_HINT="模型为占位符, 暂不能查询 (可跑 configure_model.sh 配置, 或重装时加 --llm-key/--llm-model/--embed-model)"
+else
+  MODEL_HINT="模型已在部署时配置: LLM=$LLM_MODEL / Embedding=$EMBED_MODEL (无需再重启)"
+fi
 cat <<EOF
 
 ==========================================================
-  ✔ LightRAG 部署成功! (模型为占位符, 暂不能查询)
+  ✔ LightRAG 部署成功! ($MODEL_HINT)
 ----------------------------------------------------------
   WebUI : http://${IP:-<服务器IP>}:${PORT_NUM}/webui/
   API   : http://${IP:-<服务器IP>}:${PORT_NUM}

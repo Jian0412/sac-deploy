@@ -27,6 +27,15 @@ bash deploy_lightrag.sh
 
 > 外部访问需：云安全组放行 TCP 9621；若在 WebUI 使用，填入上面的密钥。
 
+**部署时直接指定模型（推荐，一次启动即用，无需重启）**：
+```bash
+bash deploy_lightrag.sh \
+  --llm-host https://dashscope.aliyuncs.com/compatible-mode/v1 \
+  --llm-key sk-你的百炼key --llm-model qwen3.7-flash \
+  --embed-model text-embedding-v3 --embed-dim 1024
+```
+所有 `--llm-*` / `--embed-*` 参数均为可选；不传则先用占位符启动，再用 `configure_model.sh` 配置（该方式会改 `.env` 并自动重启容器）。
+
 ### 2. 配置第三方模型
 
 ```bash
