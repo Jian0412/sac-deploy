@@ -120,6 +120,9 @@ collect_config() {
 # 只更新模型相关字段, 保留 LIGHTRAG_API_KEY / 端口 / 其他配置
 update_env() {
   log "更新 $DEPLOY_DIR/.env ..."
+  if [ "$LLM_KEY" = "sk-please-replace-me" ] || [ -z "$LLM_KEY" ]; then
+    die "LLM API Key 仍是占位符/为空, 请用 --llm-key 传入真实 key"
+  fi
   CFG_LLM_HOST="$LLM_HOST" CFG_LLM_KEY="$LLM_KEY" CFG_LLM_MODEL="$LLM_MODEL" \
   CFG_EMBED_HOST="$EMBED_HOST" CFG_EMBED_KEY="$EMBED_KEY" \
   CFG_EMBED_MODEL="$EMBED_MODEL" CFG_EMBED_DIM="$EMBED_DIM" \
@@ -155,12 +158,16 @@ with open(path, "w") as f:
 print("已更新字段:", ", ".join(keys))
 PY
   chmod 644 "$DEPLOY_DIR/.env"
+  # 写完后确认占位符已被真实 key 覆盖
+  if grep -q "sk-please-replace-me" "$DEPLOY_DIR/.env"; then
+    die ".env 中仍残留占位 key, 写入可能失败, 请检查 --llm-key/--embed-key 是否正确传入"
+  fi
 }
 
 #---------------------------- 重启服务 ----------------------------
 restart_service() {
   log "重启 LightRAG 使配置生效..."
-  (cd "$DEPLOY_DIR" && $SUDO docker compose up -d) || die "docker compose 启动失败, 请检查 $DEPLOY_DIR/.env 配置"
+  (cd "$DEPLOY_DIR" && $SUDO docker compose up -d --force-recreate) || die "docker compose 启动失败, 请检查 $DEPLOY_DIR/.env 配置"
   log "等待服务就绪..."
   PORT="$(grep -E '^\s*PORT=' "$DEPLOY_DIR/.env" | head -1 | cut -d= -f2 | tr -d ' \t' | tr -d "'\"")"
   PORT="${PORT:-9621}"
