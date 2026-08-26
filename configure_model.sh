@@ -101,16 +101,14 @@ collect_config() {
   ask EMBED_HOST  "Embedding 接口地址(留空同LLM)"         "$EMBED_HOST"
   ask EMBED_KEY   "Embedding API Key(留空同LLM)"          "$EMBED_KEY"
   ask EMBED_MODEL "Embedding 模型名 (如 BAAI/bge-m3)"     "$EMBED_MODEL"
-  ask EMBED_DIM   "Embedding 向量维度"                    "$EMBED_DIM"
+  ask EMBED_DIM   "Embedding 向量维度 (默认1024)"         "1024"
 
   EMBED_HOST="${EMBED_HOST:-$LLM_HOST}"
   EMBED_KEY="${EMBED_KEY:-$LLM_KEY}"
 
-  # 维度未显式给定时默认 1024, 并给出警告
-  if [ -z "$EMBED_DIM" ]; then
-    EMBED_DIM=1024
-    warn "Embedding 维度默认按 1024 处理。若服务报 dimension mismatch / 向量维度不匹配错误, 请重新运行并加 --embed-dim <模型真实维度> (例: text-embedding-3-large=3072, text-embedding-3-small=1536, bge-m3=1024) 后重启。"
-  fi
+  # 维度默认 1024 (bge-m3 / 百炼 text-embedding-v3 等均为 1024)
+  EMBED_DIM="${EMBED_DIM:-1024}"
+  log "Embedding 维度 = $EMBED_DIM (若与模型真实维度不符并导致 dimension mismatch, 重跑时加 --embed-dim <真实维度> 即可)"
 
   [ -n "$LLM_HOST" ]   || die "LLM 接口地址不能为空"
   [ -n "$LLM_KEY" ]    || die "LLM API Key 不能为空"
