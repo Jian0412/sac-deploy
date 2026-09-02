@@ -1,92 +1,98 @@
-# SAC 课堂 · LightRAG 一键部署
+# sac-deploy — LightRAG 一键部署脚本
 
-本仓库提供两个脚本，用于在全新 Ubuntu 22.04 服务器上一键部署 [LightRAG](https://github.com/HKUDS/LightRAG)（基于图结构的 RAG 系统），并配置第三方大模型。
+在全新的 Linux 服务器上一键部署 [LightRAG Server](https://github.com/HKUDS/LightRAG),包含 Miniconda 安装、Python 环境、服务配置与启动。
 
-## 脚本说明
+**默认模型接入**(均可在运行时通过环境变量覆盖):
 
-| 脚本 | 作用 |
-|------|------|
-| `deploy_lightrag.sh`  | 安装 Docker（阿里云源）+ 拉起 LightRAG 服务（WebUI 可访问）。模型先填占位符。 |
-| `configure_model.sh` | 部署完成后，配置/更换第三方 LLM 与 Embedding 模型（OpenAI 兼容接口）。 |
-
-> 所有模型配置写在 `/root/lightrag/.env`，改完重启即可生效，无需重装。
+| 组件 | 服务商 | 模型 | 接入点 |
+|---|---|---|---|
+| LLM | 华为 ModelArts MaaS | `glm-5.1` | `https://api-ap-southeast-1.modelarts-maas.com/openai/v1` |
+| Embedding | SiliconFlow | `BAAI/bge-m3`(1024 维) | `https://api.siliconflow.cn/v1` |
 
 ## 快速开始
 
-### 1. 部署（在目标服务器以 root 执行）
-
 ```bash
-cd ~
-wget -O deploy_lightrag.sh https://raw.githubusercontent.com/Jian0412/sac-deploy/main/deploy_lightrag.sh
-bash deploy_lightrag.sh
+git clone https://github.com/Jian0412/sac-deploy.git
+cd sac-deploy
+bash install-lightrag.sh
+# 按提示输入两个 API Key:
+#   LLM_API_KEY        —— ModelArts MaaS 密钥
+#   EMBEDDING_API_KEY  —— SiliconFlow 密钥(sk-...)
 ```
 
-完成后会打印：
-- WebUI 地址：`http://<服务器IP>:9621/webui/`
-- 访问密钥 `LIGHTRAG_API_KEY`（也存于 `/root/lightrag/CREDENTIALS.txt`）
+安装完成后服务自动启动,WebUI 地址为 `http://<服务器IP>:9621`(需在云安全组放行 9621 端口)。
 
-> 外部访问需：云安全组放行 TCP 9621；若在 WebUI 使用，填入上面的密钥。
+> 前置要求:Linux x86_64 / aarch64、root 权限、可访问外网。
 
-**部署时直接指定模型（推荐，一次启动即用，无需重启）**：
+## 脚本做了什么
+
+1. 下载 LightRAG 官方 `.env` 配置模板,替换模型接入项并写入 API Key
+2. 安装 Miniconda(清华镜像,自动识别 x86_64/aarch64),配置 conda 频道
+3. 创建 conda 环境 `lightRAG`(Python 3.12),安装 `lightrag-hku[api]`
+4. 在当前目录前台启动 `lightrag-server`
+
+## 环境变量(可选覆盖)
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `LLM_BINDING_HOST` | MAAS 新加坡区 | LLM 接入点(OpenAI 兼容) |
+| `LLM_MODEL` | `glm-5.1` | LLM 模型名 |
+| `LLM_API_KEY` | 交互输入 | LLM 服务商密钥 |
+| `EMBEDDING_BINDING_HOST` | `https://api.siliconflow.cn/v1` | Embedding 接入点 |
+| `EMBEDDING_MODEL` | `BAAI/bge-m3` | Embedding 模型名 |
+| `EMBEDDING_DIM` | `1024` | 向量维度,**必须与模型匹配,建库后不可更改** |
+| `EMBEDDING_API_KEY` | 交互输入 | Embedding 服务商密钥 |
+| `MAX_ASYNC` | `8` | LLM 最大并发,按服务商 RPM 配额调整 |
+| `MAX_PARALLEL_INSERT` | `3` | 并行处理的文档数 |
+| `MAX_GLEANING` | `0` | 实体补抽轮数;0 可省约 60% 输出 token |
+| `LLM_TIMEOUT` | `600` | LLM 调用超时(秒),防止 worker 超时报错 |
+
+示例(非交互运行):
+
 ```bash
-bash deploy_lightrag.sh \
-  --llm-host https://dashscope.aliyuncs.com/compatible-mode/v1 \
-  --llm-key sk-你的百炼key --llm-model qwen3.7-flash \
-  --embed-model text-embedding-v3 --embed-dim 1024
+LLM_API_KEY=xxx EMBEDDING_API_KEY=sk-xxx bash install-lightrag.sh
 ```
-所有 `--llm-*` / `--embed-*` 参数均为可选；不传则先用占位符启动，再用 `configure_model.sh` 配置（该方式会改 `.env` 并自动重启容器）。
 
-### 2. 配置第三方模型
+## 日常管理
 
 ```bash
-cd ~
-wget -O configure_model.sh https://raw.githubusercontent.com/Jian0412/sac-deploy/main/configure_model.sh
-bash configure_model.sh -y \
-  --llm-host https://api.siliconflow.cn/v1 \
-  --llm-key sk-你的key \
-  --llm-model deepseek-chat \
-  --embed-model BAAI/bge-m3
+# 查看日志(nohup 方式启动时)
+tail -f ~/install.log
+
+# 停止服务
+pkill -f lightrag-server
+
+# 再次启动
+source ~/miniconda3/etc/profile.d/conda.sh && conda activate lightRAG
+cd ~ && lightrag-server
 ```
 
-常用模型端点（均为 OpenAI 兼容接口）：
+## 建库成本与调优
 
-| 厂商 | host | 示例模型 |
-|------|------|----------|
-| SiliconFlow | `https://api.siliconflow.cn/v1` | `deepseek-chat` / `BAAI/bge-m3` |
-| 阿里云百炼 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` / `text-embedding-v3` |
-| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
-| Moonshot | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
+LightRAG 建库是对每个文档分块后调用 LLM 做实体/关系抽取,属于**重度 token 消耗**任务(单个中等大小 PDF 约 30~60 万 token)。省钱要点:
 
-## 关于 Embedding 向量维度
+- `MAX_GLEANING=0`(脚本默认已设):关闭补抽,输出 token 大幅下降
+- `ENABLE_LLM_CACHE=true`(模板默认已开):重复处理相同 chunk 不再计费
+- 不要反复删除重传同一文档;换 LLM 模型会使响应缓存失效
+- 按服务商限流调整 `MAX_ASYNC`,过低浪费配额、过高触发 429 重试反而更烧钱
 
-每段文本经 Embedding 模型会变成一串固定长度的数字（向量），这个长度就是**向量维度**。
-向量数据库需要提前知道它来建索引，因此必须和模型真实维度一致，否则入库/检索会报 `dimension mismatch`。
+## 常见问题(踩过的坑)
 
-本脚本的 `configure_model.sh` **默认按 1024 处理**（适用于 `bge-m3`、百炼 `text-embedding-v3/v4` 等）。
-若你使用的模型不是 1024 维，请加 `--embed-dim` 显式指定，例如：
+| 现象 | 原因与解决 |
+|---|---|
+| `KeyError: 'OPENAI_API_KEY'` | `.env` 里没有 LLM key。注意官方 `.env` 模板**末尾无换行符**,脚本已处理 |
+| Embedding 报 `404 APIG.0101` | Embedding 接入点路径与 LLM 不同(如 MAAS 的 embeddings 不在 `/openai/v1` 下),需单独配置 `EMBEDDING_BINDING_HOST` |
+| `InvalidResponseError: empty content` | 部分思考模型(如 glm-5.2)只返回 `reasoning_content` 不返回正文,LightRAG 会判定为空响应;换非思考模型或有正文输出的模型 |
+| `Worker execution timeout after 480s` | 并发过高导致服务商排队,降低 `MAX_ASYNC` 或调大 `LLM_TIMEOUT` |
+| `RateLimitError` | 触发限流,降低 `MAX_ASYNC` / `MAX_PARALLEL_INSERT` |
+| 换了 Embedding 模型后报维度错误 | 删除 `rag_storage/` 目录重新入库 |
 
-- OpenAI `text-embedding-3-large` → `--embed-dim 3072`
-- OpenAI `text-embedding-3-small` / `ada-002` → `--embed-dim 1536`
-- `BAAI/bge-m3` → `--embed-dim 1024`
-
-若服务报维度不匹配，重新运行 `configure_model.sh` 并带上正确的 `--embed-dim` 即可（无需重装）。
-
-## 日志与排查
-
-- 部署日志：`/root/lightrag/logs/deploy_*.log`
-- 配置日志：`/root/lightrag/logs/configure_*.log`
-- 查看最新日志：
-  ```bash
-  ls -t /root/lightrag/logs/ | head -1 | xargs -I{} tail -40 /root/lightrag/logs/{}
-  ```
-
-## 常用运维命令
+## 卸载
 
 ```bash
-cd /root/lightrag
-docker compose ps          # 状态
-docker compose logs -f     # 实时日志
-docker compose restart     # 重启
-docker compose down        # 停止 (数据保留)
-bash deploy_lightrag.sh --uninstall   # 彻底卸载并删除数据
+pkill -f lightrag-server
+rm -rf ~/miniconda3 ~/.condarc ~/.conda ~/.env ~/rag_storage ~/inputs ~/lightrag.log
+for f in ~/.bashrc ~/.bash_profile ~/.profile ~/.zshrc; do
+  [ -f "$f" ] && sed -i '/# >>> conda initialize >>>/,/# <<< conda initialize <<</d' "$f"
+done
 ```
